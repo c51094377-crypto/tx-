@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>GLB Texture Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#15191f;--panel:#202630;--line:#394453;--accent:#6da9ff;--text:#edf2f8}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0}#status{color:#aebdce;font-size:12px}
+main{display:grid;grid-template-columns:minmax(260px,330px) 1fr;min-height:calc(100vh - 52px)}
+aside{padding:14px;border-right:1px solid var(--line);background:var(--panel);overflow:auto}
+section{margin-bottom:18px}h2{font-size:13px;color:#a9c9f5;margin:0 0 9px;text-transform:uppercase;letter-spacing:.04em}
+label{display:block;margin:9px 0 5px;color:#cbd5e1;font-size:12px}
+input,select,button{font:inherit;color:var(--text);background:#131820;border:1px solid var(--line);border-radius:7px;padding:9px;width:100%}
+input[type=file]{font-size:12px;padding:7px}input[type=range]{padding:0;accent-color:var(--accent)}
+button{cursor:pointer;background:#2b3c53;border-color:#49688f}button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.value{float:right;color:#9fbce4}
+#view{position:relative;min-height:60vh;background:radial-gradient(#303a48,#11161d);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#9eacbd;pointer-events:none;padding:20px}
+.hint{font-size:11px;color:#91a0b2;line-height:1.55;margin-top:7px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto 55vh}aside{border-right:0;border-bottom:1px solid var(--line);max-height:48vh}#view{min-height:55vh}}
+</style>
+</head>
+<body>
+<header><h1>GLB Texture Studio</h1><span id="status">GLBモデルを読み込んでください</span></header>
+<main>
+<aside>
+<section>
+<h2>1. Model</h2>
+<label>GLB / GLTFモデル</label><input id="modelFile" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
+<div class="hint">SketchUp（SKP）から変換したGLBを読み込めます。大きなモデルは読み込みに時間がかかる場合があります。</div>
+</section>
+<section>
+<h2>2. Texture image</h2>
+<label>貼り付ける画像</label><input id="textureFile" type="file" accept="image/*">
+<div class="row">
+<div><label>横方向の繰り返し</label><input id="repeatX" type="number" value="1" step=".1"></div>
+<div><label>縦方向の繰り返し</label><input id="repeatY" type="number" value="1" step=".1"></div>
+</div>
+<label>回転 <span class="value" id="rotVal">0°</span></label><input id="rotation" type="range" min="-180" max="180" value="0">
+<label>画像の不透明度 <span class="value" id="opacityVal">100%</span></label><input id="opacity" type="range" min="0" max="100" value="100">
+<div class="hint">画像ファイルを選択してから、貼り付け先のメッシュを選んで「選択メッシュに適用」を押します。</div>
+</section>
+<section>
+<h2>3. Apply</h2>
+<label>貼り付け先メッシュ</label><select id="meshSelect" disabled><option>先にGLBを読み込んでください</option></select>
+<div class="actions">
+<button id="applyOne" disabled>選択メッシュに適用</button>
+<button id="applyAll" disabled>全メッシュに適用</button>
+</div>
+<label>表示</label><button id="clearTexture" disabled>選択メッシュのテクスチャを解除</button>
+<div class="hint">モデルにUV情報がない場合、画像が正しく貼れないことがあります。UV展開済みのモデルで使うのがおすすめです。</div>
+</section>
+<section>
+<h2>4. Export</h2>
+<button id="export" disabled>テクスチャ込みでGLBを書き出す</button>
+<div class="hint">書き出したGLBは、テクスチャ画像を含む単一ファイルになります。</div>
+</section>
+</aside>
+<div id="view"><div id="empty">ここに3Dモデルが表示されます<br>上の「GLB / GLTFモデル」から読み込んでください</div></div>
+</main>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFExporter } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/exporters/GLTFExporter.js';
+
+const $=id=>document.getElementById(id);
+const view=$('view');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x171e28);
+const camera=new THREE.PerspectiveCamera(45,1,.01,100000); camera.position.set(4,3,5);
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace;
+view.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement); controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x667080,2));
+const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(5,8,6);scene.add(key);
+const grid=new THREE.GridHelper(10,20,0x64748b,0x334155);scene.add(grid);
+let model=null, meshes=[], loadedTexture=null, textureURL=null;
+const loader=new GLTFLoader();
+function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(view);resize();
+function tick(){requestAnimationFrame(tick);controls.update();renderer.render(scene,camera)}tick();
+function setStatus(s){$('status').textContent=s}
+function frameObject(obj){
+ const box=new THREE.Box3().setFromObject(obj); if(box.isEmpty())return;
+ const size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
+ const max=Math.max(size.x,size.y,size.z)||1;
+ controls.target.copy(center); camera.near=Math.max(max/10000,.001);camera.far=max*100;camera.position.copy(center).add(new THREE.Vector3(max*1.5,max*1.1,max*1.7));camera.updateProjectionMatrix();controls.update();
+}
+function refreshMeshes(){
+ meshes=[];const select=$('meshSelect');select.innerHTML='';
+ model.traverse(o=>{if(o.isMesh){meshes.push(o);const op=document.createElement('option');op.value=String(meshes.length-1);op.textContent=`${meshes.length}. ${o.name||'Mesh'} (${o.geometry.attributes.position?.count||0} vertices)`;select.appendChild(op)}});
+ select.disabled=!meshes.length;
+ $('applyOne').disabled=!meshes.length||!loadedTexture;$('applyAll').disabled=!meshes.length||!loadedTexture;
+ $('clearTexture').disabled=!meshes.length;
+}
+$('modelFile').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;
+ setStatus('モデルを読み込み中…');
+ try{
+  const url=URL.createObjectURL(file);
+  loader.load(url,g=>{
+   if(model)scene.remove(model);
+   model=g.scene;scene.add(model);refreshMeshes();frameObject(model);
+   $('empty').style.display='none';$('export').disabled=false;
+   setStatus(`${file.name} — ${meshes.length} meshes`);
+   URL.revokeObjectURL(url);
+  },undefined,err=>{console.error(err);setStatus('読み込みに失敗しました')});
+ }catch(err){console.error(err);setStatus('読み込みに失敗しました')}
+});
+$('textureFile').addEventListener('change',e=>{
+ const file=e.target.files[0];if(!file)return;
+ if(textureURL)URL.revokeObjectURL(textureURL);
+ textureURL=URL.createObjectURL(file);
+ new THREE.TextureLoader().load(textureURL,tex=>{
+  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  loadedTexture=tex;updateTextureSettings();
+  $('applyOne').disabled=!meshes.length;$('applyAll').disabled=!meshes.length;
+  setStatus(`テクスチャ読込完了: ${file.name}`);
+ },undefined,err=>{console.error(err);setStatus('画像を読み込めませんでした')});
+});
+function updateTextureSettings(){
+ if(!loadedTexture)return;
+ loadedTexture.repeat.set(Math.max(.01,Number($('repeatX').value)||1),Math.max(.01,Number($('repeatY').value)||1));
+ loadedTexture.rotation=THREE.MathUtils.degToRad(Number($('rotation').value));
+ loadedTexture.center.set(.5,.5);loadedTexture.needsUpdate=true;
+ $('rotVal').textContent=$('rotation').value+'°';$('opacityVal').textContent=$('opacity').value+'%';
+}
+['repeatX','repeatY','rotation','opacity'].forEach(id=>$(id).addEventListener('input',updateTextureSettings));
+function applyTo(mesh){
+ const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+ const clones=mats.map(m=>{
+  const c=m.clone();c.map=loadedTexture;c.transparent=Number($('opacity').value)<100;
+  c.opacity=Number($('opacity').value)/100;c.needsUpdate=true;return c;
+ });
+ mesh.material=Array.isArray(mesh.material)?clones:clones[0];
+}
+$('applyOne').addEventListener('click',()=>{
+ if(!loadedTexture||!meshes.length)return;
+ const mesh=meshes[Number($('meshSelect').value)];if(mesh){applyTo(mesh);setStatus(`${mesh.name||'Mesh'} にテクスチャを適用しました`)}
+});
+$('applyAll').addEventListener('click',()=>{
+ if(!loadedTexture)return;meshes.forEach(applyTo);setStatus(`${meshes.length}個のメッシュにテクスチャを適用しました`);
+});
+$('clearTexture').addEventListener('click',()=>{
+ const mesh=meshes[Number($('meshSelect').value)];if(!mesh)return;
+ const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+ mats.forEach(m=>{m.map=null;m.transparent=false;m.opacity=1;m.needsUpdate=true});
+ setStatus('選択メッシュのテクスチャを解除しました');
+});
+$('export').addEventListener('click',()=>{
+ if(!model)return;setStatus('GLBを書き出し中…');
+ const exporter=new GLTFExporter();
+ exporter.parse(model,result=>{
+  const blob=new Blob([result],{type:'model/gltf-binary'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='textured-model.glb';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);setStatus('GLBを書き出しました');
+ },err=>{console.error(err);setStatus('書き出しに失敗しました')},{binary:true,onlyVisible:true,maxTextureSize:4096});
+});
+</script>
+</body>
+</html>
