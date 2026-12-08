@@ -1,167 +1,1207 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>GLB Texture Studio</title>
-<style>
-:root{color-scheme:dark;--bg:#15191f;--panel:#202630;--line:#394453;--accent:#6da9ff;--text:#edf2f8}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,sans-serif}
-header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-h1{font-size:17px;margin:0}#status{color:#aebdce;font-size:12px}
-main{display:grid;grid-template-columns:minmax(260px,330px) 1fr;min-height:calc(100vh - 52px)}
-aside{padding:14px;border-right:1px solid var(--line);background:var(--panel);overflow:auto}
-section{margin-bottom:18px}h2{font-size:13px;color:#a9c9f5;margin:0 0 9px;text-transform:uppercase;letter-spacing:.04em}
-label{display:block;margin:9px 0 5px;color:#cbd5e1;font-size:12px}
-input,select,button{font:inherit;color:var(--text);background:#131820;border:1px solid var(--line);border-radius:7px;padding:9px;width:100%}
-input[type=file]{font-size:12px;padding:7px}input[type=range]{padding:0;accent-color:var(--accent)}
-button{cursor:pointer;background:#2b3c53;border-color:#49688f}button:disabled{opacity:.4;cursor:not-allowed}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.value{float:right;color:#9fbce4}
-#view{position:relative;min-height:60vh;background:radial-gradient(#303a48,#11161d);overflow:hidden}
-canvas{display:block;width:100%;height:100%;touch-action:none}
-#empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#9eacbd;pointer-events:none;padding:20px}
-.hint{font-size:11px;color:#91a0b2;line-height:1.55;margin-top:7px}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:auto 55vh}aside{border-right:0;border-bottom:1px solid var(--line);max-height:48vh}#view{min-height:55vh}}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GLB Texture Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #0f172a;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Noto Sans JP", sans-serif;
+      overscroll-behavior: none;
+    }
+    /* Custom subtle scrollbars for independent scrollable lists */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 3px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+    #viewport-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+  </style>
 </head>
-<body>
-<header><h1>GLB Texture Studio</h1><span id="status">GLBモデルを読み込んでください</span></header>
-<main>
-<aside>
-<section>
-<h2>1. Model</h2>
-<label>GLB / GLTFモデル</label><input id="modelFile" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json">
-<div class="hint">SketchUp（SKP）から変換したGLBを読み込めます。大きなモデルは読み込みに時間がかかる場合があります。</div>
-</section>
-<section>
-<h2>2. Texture image</h2>
-<label>貼り付ける画像</label><input id="textureFile" type="file" accept="image/*">
-<div class="row">
-<div><label>横方向の繰り返し</label><input id="repeatX" type="number" value="1" step=".1"></div>
-<div><label>縦方向の繰り返し</label><input id="repeatY" type="number" value="1" step=".1"></div>
-</div>
-<label>回転 <span class="value" id="rotVal">0°</span></label><input id="rotation" type="range" min="-180" max="180" value="0">
-<label>画像の不透明度 <span class="value" id="opacityVal">100%</span></label><input id="opacity" type="range" min="0" max="100" value="100">
-<div class="hint">画像ファイルを選択してから、貼り付け先のメッシュを選んで「選択メッシュに適用」を押します。</div>
-</section>
-<section>
-<h2>3. Apply</h2>
-<label>貼り付け先メッシュ</label><select id="meshSelect" disabled><option>先にGLBを読み込んでください</option></select>
-<div class="actions">
-<button id="applyOne" disabled>選択メッシュに適用</button>
-<button id="applyAll" disabled>全メッシュに適用</button>
-</div>
-<label>表示</label><button id="clearTexture" disabled>選択メッシュのテクスチャを解除</button>
-<div class="hint">モデルにUV情報がない場合、画像が正しく貼れないことがあります。UV展開済みのモデルで使うのがおすすめです。</div>
-</section>
-<section>
-<h2>4. Export</h2>
-<button id="export" disabled>テクスチャ込みでGLBを書き出す</button>
-<div class="hint">書き出したGLBは、テクスチャ画像を含む単一ファイルになります。</div>
-</section>
-</aside>
-<div id="view"><div id="empty">ここに3Dモデルが表示されます<br>上の「GLB / GLTFモデル」から読み込んでください</div></div>
-</main>
-<script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
-import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
-import { GLTFExporter } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/exporters/GLTFExporter.js';
+<body class="flex flex-col md:flex-row h-screen w-screen overflow-hidden select-none bg-slate-950 text-slate-100">
 
-const $=id=>document.getElementById(id);
-const view=$('view');
-const scene=new THREE.Scene(); scene.background=new THREE.Color(0x171e28);
-const camera=new THREE.PerspectiveCamera(45,1,.01,100000); camera.position.set(4,3,5);
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace;
-view.appendChild(renderer.domElement);
-const controls=new OrbitControls(camera,renderer.domElement); controls.enableDamping=true;
-scene.add(new THREE.HemisphereLight(0xffffff,0x667080,2));
-const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(5,8,6);scene.add(key);
-const grid=new THREE.GridHelper(10,20,0x64748b,0x334155);scene.add(grid);
-let model=null, meshes=[], loadedTexture=null, textureURL=null;
-const loader=new GLTFLoader();
-function resize(){const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
-new ResizeObserver(resize).observe(view);resize();
-function tick(){requestAnimationFrame(tick);controls.update();renderer.render(scene,camera)}tick();
-function setStatus(s){$('status').textContent=s}
-function frameObject(obj){
- const box=new THREE.Box3().setFromObject(obj); if(box.isEmpty())return;
- const size=box.getSize(new THREE.Vector3()), center=box.getCenter(new THREE.Vector3());
- const max=Math.max(size.x,size.y,size.z)||1;
- controls.target.copy(center); camera.near=Math.max(max/10000,.001);camera.far=max*100;camera.position.copy(center).add(new THREE.Vector3(max*1.5,max*1.1,max*1.7));camera.updateProjectionMatrix();controls.update();
-}
-function refreshMeshes(){
- meshes=[];const select=$('meshSelect');select.innerHTML='';
- model.traverse(o=>{if(o.isMesh){meshes.push(o);const op=document.createElement('option');op.value=String(meshes.length-1);op.textContent=`${meshes.length}. ${o.name||'Mesh'} (${o.geometry.attributes.position?.count||0} vertices)`;select.appendChild(op)}});
- select.disabled=!meshes.length;
- $('applyOne').disabled=!meshes.length||!loadedTexture;$('applyAll').disabled=!meshes.length||!loadedTexture;
- $('clearTexture').disabled=!meshes.length;
-}
-$('modelFile').addEventListener('change',async e=>{
- const file=e.target.files[0];if(!file)return;
- setStatus('モデルを読み込み中…');
- try{
-  const url=URL.createObjectURL(file);
-  loader.load(url,g=>{
-   if(model)scene.remove(model);
-   model=g.scene;scene.add(model);refreshMeshes();frameObject(model);
-   $('empty').style.display='none';$('export').disabled=false;
-   setStatus(`${file.name} — ${meshes.length} meshes`);
-   URL.revokeObjectURL(url);
-  },undefined,err=>{console.error(err);setStatus('読み込みに失敗しました')});
- }catch(err){console.error(err);setStatus('読み込みに失敗しました')}
-});
-$('textureFile').addEventListener('change',e=>{
- const file=e.target.files[0];if(!file)return;
- if(textureURL)URL.revokeObjectURL(textureURL);
- textureURL=URL.createObjectURL(file);
- new THREE.TextureLoader().load(textureURL,tex=>{
-  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-  loadedTexture=tex;updateTextureSettings();
-  $('applyOne').disabled=!meshes.length;$('applyAll').disabled=!meshes.length;
-  setStatus(`テクスチャ読込完了: ${file.name}`);
- },undefined,err=>{console.error(err);setStatus('画像を読み込めませんでした')});
-});
-function updateTextureSettings(){
- if(!loadedTexture)return;
- loadedTexture.repeat.set(Math.max(.01,Number($('repeatX').value)||1),Math.max(.01,Number($('repeatY').value)||1));
- loadedTexture.rotation=THREE.MathUtils.degToRad(Number($('rotation').value));
- loadedTexture.center.set(.5,.5);loadedTexture.needsUpdate=true;
- $('rotVal').textContent=$('rotation').value+'°';$('opacityVal').textContent=$('opacity').value+'%';
-}
-['repeatX','repeatY','rotation','opacity'].forEach(id=>$(id).addEventListener('input',updateTextureSettings));
-function applyTo(mesh){
- const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
- const clones=mats.map(m=>{
-  const c=m.clone();c.map=loadedTexture;c.transparent=Number($('opacity').value)<100;
-  c.opacity=Number($('opacity').value)/100;c.needsUpdate=true;return c;
- });
- mesh.material=Array.isArray(mesh.material)?clones:clones[0];
-}
-$('applyOne').addEventListener('click',()=>{
- if(!loadedTexture||!meshes.length)return;
- const mesh=meshes[Number($('meshSelect').value)];if(mesh){applyTo(mesh);setStatus(`${mesh.name||'Mesh'} にテクスチャを適用しました`)}
-});
-$('applyAll').addEventListener('click',()=>{
- if(!loadedTexture)return;meshes.forEach(applyTo);setStatus(`${meshes.length}個のメッシュにテクスチャを適用しました`);
-});
-$('clearTexture').addEventListener('click',()=>{
- const mesh=meshes[Number($('meshSelect').value)];if(!mesh)return;
- const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
- mats.forEach(m=>{m.map=null;m.transparent=false;m.opacity=1;m.needsUpdate=true});
- setStatus('選択メッシュのテクスチャを解除しました');
-});
-$('export').addEventListener('click',()=>{
- if(!model)return;setStatus('GLBを書き出し中…');
- const exporter=new GLTFExporter();
- exporter.parse(model,result=>{
-  const blob=new Blob([result],{type:'model/gltf-binary'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='textured-model.glb';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),2000);setStatus('GLBを書き出しました');
- },err=>{console.error(err);setStatus('書き出しに失敗しました')},{binary:true,onlyVisible:true,maxTextureSize:4096});
-});
-</script>
+  <!-- 左側パネル (Left Control Panel) -->
+  <aside
+    aria-label="コントロールパネル"
+    class="w-full md:w-[370px] lg:w-[410px] h-[54vh] md:h-full flex-shrink-0 flex flex-col bg-slate-900 border-b md:border-b-0 md:border-r border-slate-800 shadow-2xl z-20 overflow-hidden"
+  >
+    <!-- ヘッダー & GLB読み込み -->
+    <div class="p-3 border-b border-slate-800 bg-slate-900/95 flex-shrink-0">
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+          <h1 class="text-sm font-bold tracking-wide text-slate-100">GLB Texture Studio</h1>
+        </div>
+        <span id="model-status-badge" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">
+          未読込
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <label
+          for="glb-file-input"
+          class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white text-xs font-semibold cursor-pointer transition shadow-sm"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>GLB読み込み</span>
+        </label>
+        <input id="glb-file-input" type="file" accept=".glb,model/gltf-binary" class="hidden" />
+
+        <button
+          id="export-glb-btn"
+          type="button"
+          disabled
+          class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-semibold transition cursor-pointer disabled:cursor-not-allowed shadow-sm"
+          title="現在のテクスチャを適用したGLBを出力"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span>GLB出力</span>
+        </button>
+      </div>
+      <p id="glb-filename-label" class="mt-1.5 text-[11px] text-slate-400 truncate">
+        モデルファイルを選択してください（.glb）
+      </p>
+    </div>
+
+    <!-- 中央スクロール領域：テクスチャ管理（独立スクロール）＆ メッシュ管理（独立スクロール） -->
+    <div class="flex-1 min-h-0 flex flex-col divide-y divide-slate-800">
+
+      <!-- セクション1: テクスチャ追加 & テクスチャ一覧 -->
+      <section aria-label="テクスチャ管理" class="flex-1 min-h-0 flex flex-col p-3 bg-slate-900">
+        <div class="flex items-center justify-between gap-2 mb-2 flex-shrink-0">
+          <div class="flex items-center gap-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">テクスチャ一覧</h2>
+            <span id="texture-count-badge" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-800 text-cyan-300 font-mono">0</span>
+          </div>
+          <label
+            for="texture-file-input"
+            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white text-xs font-medium cursor-pointer transition"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>テクスチャ追加</span>
+          </label>
+          <input
+            id="texture-file-input"
+            type="file"
+            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+            multiple
+            class="hidden"
+          />
+        </div>
+
+        <!-- 独立スクロールするテクスチャリスト -->
+        <div
+          id="texture-list"
+          class="flex-1 min-h-0 overflow-y-auto custom-scroll space-y-1.5 pr-0.5 rounded-lg bg-slate-950/60 border border-slate-800/90 p-1.5"
+        >
+          <div id="texture-empty-state" class="h-full min-h-[76px] flex flex-col items-center justify-center text-center px-3 py-4 text-slate-500 text-xs">
+            <span>画像が読み込まれていません</span>
+            <span class="text-[11px] text-slate-600 mt-0.5">PNG / JPG / JPEG / WEBP を複数追加できます</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- セクション2: メッシュ一覧 & メッシュ選択 & テクスチャ適用 -->
+      <section aria-label="メッシュ管理" class="flex-1 min-h-0 flex flex-col p-3 bg-slate-900">
+        <div class="flex items-center justify-between gap-2 mb-2 flex-shrink-0">
+          <div class="flex items-center gap-1.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300">メッシュ一覧</h2>
+            <span id="mesh-count-badge" class="text-[11px] px-1.5 py-0.5 rounded-full bg-slate-800 text-amber-300 font-mono">0</span>
+            <span id="mesh-selected-badge" class="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-mono">選択: 0</span>
+          </div>
+
+          <!-- メッシュ選択ショートカット -->
+          <div class="flex items-center gap-1">
+            <button
+              id="select-all-meshes-btn"
+              type="button"
+              disabled
+              class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] text-slate-200 transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              全選択
+            </button>
+            <button
+              id="clear-meshes-btn"
+              type="button"
+              disabled
+              class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-[11px] text-slate-300 transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              解除
+            </button>
+          </div>
+        </div>
+
+        <!-- 独立スクロールするメッシュリスト -->
+        <div
+          id="mesh-list"
+          class="flex-1 min-h-0 overflow-y-auto custom-scroll space-y-1.5 pr-0.5 rounded-lg bg-slate-950/60 border border-slate-800/90 p-1.5"
+        >
+          <div id="mesh-empty-state" class="h-full min-h-[76px] flex flex-col items-center justify-center text-center px-3 py-4 text-slate-500 text-xs">
+            <span>GLBモデルを読み込むとメッシュが表示されます</span>
+            <span class="text-[11px] text-slate-600 mt-0.5">チェックボックスまたは行タップで複数選択可能</span>
+          </div>
+        </div>
+
+        <!-- テクスチャ適用アクションバー -->
+        <div class="mt-2.5 pt-2 border-t border-slate-800/80 flex-shrink-0">
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1.5 gap-2">
+            <span id="active-texture-summary" class="truncate">テクスチャ: 未選択</span>
+            <span id="active-mesh-summary" class="shrink-0 text-amber-300/90">対象: 0メッシュ</span>
+          </div>
+          <button
+            id="apply-texture-btn"
+            type="button"
+            disabled
+            class="w-full py-2.5 px-4 rounded-lg bg-amber-500 hover:bg-amber-400 active:bg-amber-600 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold text-xs tracking-wide transition shadow flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed"
+          >
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>選択メッシュにテクスチャを適用</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- ステータス／エラーメッセージバー -->
+    <div id="status-bar" class="px-3 py-1.5 text-[11px] bg-slate-950 border-t border-slate-800 text-slate-400 flex items-center justify-between gap-2 flex-shrink-0">
+      <span id="status-message" class="truncate">準備完了</span>
+      <button id="reset-view-btn" type="button" class="text-cyan-400 hover:text-cyan-300 shrink-0 font-medium cursor-pointer">
+        視点リセット
+      </button>
+    </div>
+  </aside>
+
+  <!-- 右側：大きな3Dビューポート (3D Viewport) -->
+  <main
+    aria-label="3Dビューポート"
+    class="relative flex-1 min-h-[46vh] md:min-h-0 h-full bg-gradient-to-b from-slate-900 via-slate-950 to-black overflow-hidden"
+  >
+    <canvas id="viewport-canvas"></canvas>
+
+    <!-- ビューポート上部の操作ヒントオーバーレイ -->
+    <div class="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="bg-slate-900/75 backdrop-blur-md border border-slate-700/60 rounded-lg px-3 py-1.5 text-[11px] text-slate-200 shadow">
+        <span class="font-semibold text-cyan-300">3D操作:</span>
+        1本指/左ドラッグ＝回転 ｜ 2本指ピンチ/ホイール＝拡大縮小 ｜ 2本指ドラッグ/右ドラッグ＝移動 ｜ メッシュタップ/クリック＝選択
+      </div>
+      <div id="picked-mesh-pill" class="bg-slate-900/75 backdrop-blur-md border border-slate-700/60 rounded-lg px-3 py-1.5 text-[11px] text-amber-300 shadow hidden">
+        ハイライト中: <span id="picked-mesh-name">-</span>
+      </div>
+    </div>
+
+    <!-- 読み込み中／処理中オーバーレイ -->
+    <div
+      id="loading-overlay"
+      class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center z-30"
+    >
+      <div class="w-9 h-9 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin mb-2.5"></div>
+      <p id="loading-text" class="text-xs font-medium text-slate-200">処理中...</p>
+    </div>
+  </main>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+
+    // =========================================================================
+    // アプリケーション状態管理 (State)
+    // =========================================================================
+    const state = {
+      loadedModelRoot: null,
+      loadedFileName: 'model.glb',
+      /** @type {Array<{ uid: string, name: string, width: number, height: number, dataUrl: string, mimeType: string, sourceFile: File | null, texture: THREE.Texture }>} */
+      textures: [],
+      selectedTextureUid: null,
+      /** @type {Array<{ uid: string, index: number, displayName: string, rawName: string, mesh: THREE.Mesh, appliedTextureName: string | null }>} */
+      meshes: [],
+      selectedMeshUids: new Set(),
+      lastClickedMeshUid: null,
+    };
+
+    // =========================================================================
+    // DOM 要素参照
+    // =========================================================================
+    const dom = {
+      glbInput: document.getElementById('glb-file-input'),
+      glbFilenameLabel: document.getElementById('glb-filename-label'),
+      modelStatusBadge: document.getElementById('model-status-badge'),
+      exportGlbBtn: document.getElementById('export-glb-btn'),
+
+      textureInput: document.getElementById('texture-file-input'),
+      textureList: document.getElementById('texture-list'),
+      textureEmptyState: document.getElementById('texture-empty-state'),
+      textureCountBadge: document.getElementById('texture-count-badge'),
+
+      meshList: document.getElementById('mesh-list'),
+      meshEmptyState: document.getElementById('mesh-empty-state'),
+      meshCountBadge: document.getElementById('mesh-count-badge'),
+      meshSelectedBadge: document.getElementById('mesh-selected-badge'),
+      selectAllMeshesBtn: document.getElementById('select-all-meshes-btn'),
+      clearMeshesBtn: document.getElementById('clear-meshes-btn'),
+
+      activeTextureSummary: document.getElementById('active-texture-summary'),
+      activeMeshSummary: document.getElementById('active-mesh-summary'),
+      applyTextureBtn: document.getElementById('apply-texture-btn'),
+
+      statusMessage: document.getElementById('status-message'),
+      resetViewBtn: document.getElementById('reset-view-btn'),
+      pickedMeshPill: document.getElementById('picked-mesh-pill'),
+      pickedMeshName: document.getElementById('picked-mesh-name'),
+
+      loadingOverlay: document.getElementById('loading-overlay'),
+      loadingText: document.getElementById('loading-text'),
+      canvas: document.getElementById('viewport-canvas'),
+      viewportContainer: document.getElementById('viewport-canvas').parentElement,
+    };
+
+    let uidCounter = 1;
+    function nextUid(prefix) {
+      uidCounter += 1;
+      return `${prefix}_${uidCounter}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function setStatus(msg, isError = false) {
+      dom.statusMessage.textContent = msg;
+      dom.statusMessage.className = isError
+        ? 'truncate text-rose-400 font-medium'
+        : 'truncate text-slate-300';
+    }
+
+    function setLoading(show, label = '処理中...') {
+      dom.loadingText.textContent = label;
+      dom.loadingOverlay.classList.toggle('hidden', !show);
+    }
+
+    // =========================================================================
+    // Three.js シーン・カメラ・コントロール・非破壊ハイライト初期化
+    // =========================================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+    camera.position.set(2.5, 1.8, 2.5);
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas: dom.canvas,
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+
+    const controls = new OrbitControls(camera, dom.canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.enableRotate = true;
+    controls.enableZoom = true;
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    // iPad / タッチ操作を確実に有効化
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+
+    // ライティング設定
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.15);
+    scene.add(hemiLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.8);
+    dirLight1.position.set(5, 8, 6);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0x93c5fd, 0.75);
+    dirLight2.position.set(-5, -3, -5);
+    scene.add(dirLight2);
+
+    // 補助グリッド
+    const gridHelper = new THREE.GridHelper(10, 20, 0x334155, 0x1e293b);
+    gridHelper.position.y = -0.001;
+    scene.add(gridHelper);
+
+    // モデル格納グループ
+    const modelGroup = new THREE.Group();
+    modelGroup.name = 'StudioModelRoot';
+    scene.add(modelGroup);
+
+    // 非破壊選択ハイライト用オーバーレイグループ（元のマテリアルやテクスチャを変更しない）
+    const highlightGroup = new THREE.Group();
+    highlightGroup.name = 'SelectionHighlightGroup';
+    scene.add(highlightGroup);
+
+    const highlightWireMaterial = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.42,
+      depthTest: true,
+      depthWrite: false,
+    });
+
+    const highlightBoxMaterial = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.9,
+    });
+
+    let currentFitCenter = new THREE.Vector3(0, 0.5, 0);
+    let currentFitRadius = 2.0;
+
+    function fitCameraToObject(object3D) {
+      const box = new THREE.Box3().setFromObject(object3D);
+      if (box.isEmpty()) {
+        currentFitCenter.set(0, 0.5, 0);
+        currentFitRadius = 2.0;
+        camera.position.set(2.5, 1.8, 2.5);
+        controls.target.copy(currentFitCenter);
+        controls.update();
+        return;
+      }
+
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const fov = THREE.MathUtils.degToRad(camera.fov);
+      let distance = (maxDim / 2) / Math.tan(fov / 2);
+      distance *= 1.65;
+
+      const direction = new THREE.Vector3(1, 0.72, 1).normalize();
+      camera.position.copy(center).addScaledVector(direction, distance);
+      camera.near = Math.max(maxDim / 1000, 0.001);
+      camera.far = Math.max(distance * 20, 100);
+      camera.updateProjectionMatrix();
+
+      controls.target.copy(center);
+      controls.update();
+
+      currentFitCenter.copy(center);
+      currentFitRadius = maxDim;
+    }
+
+    function resizeViewport() {
+      const rect = dom.viewportContainer.getBoundingClientRect();
+      const width = Math.max(1, Math.floor(rect.width));
+      const height = Math.max(1, Math.floor(rect.height));
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setSize(width, height, false);
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      resizeViewport();
+    });
+    resizeObserver.observe(dom.viewportContainer);
+    window.addEventListener('resize', resizeViewport);
+    resizeViewport();
+
+    // =========================================================================
+    // 非破壊 3D 選択ハイライト更新処理
+    // =========================================================================
+    function clearHighlights() {
+      while (highlightGroup.children.length > 0) {
+        const child = highlightGroup.children[0];
+        if (child.geometry && child.userData.ownsGeometry) {
+          child.geometry.dispose();
+        }
+        highlightGroup.remove(child);
+      }
+    }
+
+    function rebuildSelectionHighlights() {
+      clearHighlights();
+
+      // 現在のモデルトランスフォームに追従させるため、modelGroupのワールド行列を反映
+      modelGroup.updateWorldMatrix(true, true);
+
+      const selectedNames = [];
+
+      for (const item of state.meshes) {
+        if (!state.selectedMeshUids.has(item.uid)) continue;
+        selectedNames.push(item.displayName);
+
+        const mesh = item.mesh;
+        mesh.updateWorldMatrix(true, false);
+
+        // 1. 選択メッシュのジオメトリ形状に沿ったワイヤーフレームオーバーレイ（元マテリアル不変）
+        if (mesh.geometry) {
+          const wireMesh = new THREE.Mesh(mesh.geometry, highlightWireMaterial);
+          wireMesh.matrixAutoUpdate = false;
+          wireMesh.matrix.copy(mesh.matrixWorld);
+          wireMesh.matrixWorld.copy(mesh.matrixWorld);
+          wireMesh.raycast = () => {}; // レイキャストの邪魔をしない
+          highlightGroup.add(wireMesh);
+        }
+
+        // 2. ワールドバウンディングボックス枠線
+        const meshBox = new THREE.Box3().setFromObject(mesh);
+        if (!meshBox.isEmpty()) {
+          const boxHelper = new THREE.Box3Helper(meshBox, 0xfbbf24);
+          boxHelper.material = highlightBoxMaterial;
+          boxHelper.raycast = () => {};
+          highlightGroup.add(boxHelper);
+        }
+      }
+
+      if (selectedNames.length > 0) {
+        dom.pickedMeshPill.classList.remove('hidden');
+        dom.pickedMeshName.textContent =
+          selectedNames.length <= 2
+            ? selectedNames.join(', ')
+            : `${selectedNames[0]} ほか ${selectedNames.length - 1}件`;
+      } else {
+        dom.pickedMeshPill.classList.add('hidden');
+        dom.pickedMeshName.textContent = '-';
+      }
+    }
+
+    // =========================================================================
+    // GLB 読み込み & 全メッシュ抽出
+    // =========================================================================
+    const gltfLoader = new GLTFLoader();
+
+    function clearCurrentModel() {
+      clearHighlights();
+      while (modelGroup.children.length > 0) {
+        const child = modelGroup.children[0];
+        modelGroup.remove(child);
+      }
+      state.loadedModelRoot = null;
+      state.meshes = [];
+      state.selectedMeshUids.clear();
+      state.lastClickedMeshUid = null;
+    }
+
+    function extractAllMeshes(rootObject) {
+      const found = [];
+      let idx = 1;
+      rootObject.traverse((node) => {
+        if (node.isMesh) {
+          const rawName = (node.name || '').trim();
+          const displayName = rawName ? `${rawName} (#${idx})` : `Mesh #${idx}`;
+          if (!rawName) {
+            node.name = `Mesh_${idx}`;
+          }
+
+          // 既存マテリアルからテクスチャ名を取得（表示用）
+          let initialTexName = null;
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          const firstWithMap = mats.find((m) => m && m.map);
+          if (firstWithMap && firstWithMap.map) {
+            initialTexName = firstWithMap.map.name || '埋め込みテクスチャ';
+          }
+
+          found.push({
+            uid: nextUid('mesh'),
+            index: idx,
+            displayName,
+            rawName: rawName || `(無名 #${idx})`,
+            mesh: node,
+            appliedTextureName: initialTexName,
+          });
+          idx += 1;
+        }
+      });
+      return found;
+    }
+
+    async function handleLoadGlbFile(file) {
+      if (!file) return;
+      setLoading(true, `GLBを読み込み中: ${file.name}`);
+      setStatus(`GLB読み込み中: ${file.name}`);
+
+      try {
+        const arrayBuffer = await file.arrayBuffer();
+        gltfLoader.parse(
+          arrayBuffer,
+          '',
+          (gltf) => {
+            clearCurrentModel();
+            state.loadedFileName = file.name;
+            state.loadedModelRoot = gltf.scene;
+            modelGroup.add(gltf.scene);
+
+            state.meshes = extractAllMeshes(gltf.scene);
+            // 読み込み直後は最初のメッシュがあれば選択状態にして操作しやすくする（任意選択も可）
+            if (state.meshes.length > 0) {
+              state.selectedMeshUids.add(state.meshes[0].uid);
+              state.lastClickedMeshUid = state.meshes[0].uid;
+            }
+
+            fitCameraToObject(modelGroup);
+            rebuildSelectionHighlights();
+            renderMeshList();
+            updateActionButtons();
+
+            dom.glbFilenameLabel.textContent = `${file.name}（メッシュ ${state.meshes.length}件）`;
+            dom.modelStatusBadge.textContent = '読込済';
+            dom.modelStatusBadge.className =
+              'text-[11px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+
+            setLoading(false);
+            setStatus(`GLBを読み込みました（${state.meshes.length}個のメッシュを検出）`);
+          },
+          (error) => {
+            console.error('GLB parse error:', error);
+            setLoading(false);
+            setStatus('GLBファイルの解析に失敗しました。破損していない.glbファイルか確認してください。', true);
+          }
+        );
+      } catch (err) {
+        console.error('GLB read error:', err);
+        setLoading(false);
+        setStatus('GLBファイルの読み込み中にエラーが発生しました。', true);
+      }
+    }
+
+    dom.glbInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) {
+        handleLoadGlbFile(file);
+      }
+    });
+
+    // =========================================================================
+    // テクスチャ複数読み込み・リスト管理（同一画像複数回読み込み・個別削除対応）
+    // =========================================================================
+    function readFileAsDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error(`ファイル読み込み失敗: ${file.name}`));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function loadImageDimensions(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight, img });
+        img.onerror = () => reject(new Error('画像デコードに失敗しました'));
+        img.src = dataUrl;
+      });
+    }
+
+    function createThreeTextureFromImage(img, name) {
+      const tex = new THREE.Texture(img);
+      tex.name = name;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false; // glTF / GLB 仕様に準拠
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    async function handleAddTextureFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (files.length === 0) return;
+
+      const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+      const allowedExts = ['.png', '.jpg', '.jpeg', '.webp'];
+
+      setLoading(true, `${files.length}件のテクスチャを読み込み中...`);
+      let addedCount = 0;
+      let skippedCount = 0;
+
+      for (const file of files) {
+        const lowerName = file.name.toLowerCase();
+        const isAllowed =
+          allowedTypes.includes(file.type) ||
+          allowedExts.some((ext) => lowerName.endsWith(ext));
+
+        if (!isAllowed) {
+          skippedCount += 1;
+          continue;
+        }
+
+        try {
+          const dataUrl = await readFileAsDataUrl(file);
+          const { width, height, img } = await loadImageDimensions(dataUrl);
+          const threeTex = createThreeTextureFromImage(img, file.name);
+
+          const entry = {
+            uid: nextUid('tex'),
+            name: file.name,
+            width,
+            height,
+            dataUrl,
+            mimeType: file.type || 'image/png',
+            sourceFile: file,
+            texture: threeTex,
+          };
+
+          // 同じ画像を複数回読み込んでも別エントリとして管理する
+          state.textures.push(entry);
+          state.selectedTextureUid = entry.uid;
+          addedCount += 1;
+        } catch (err) {
+          console.error(err);
+          skippedCount += 1;
+        }
+      }
+
+      setLoading(false);
+      renderTextureList();
+      updateActionButtons();
+
+      if (addedCount > 0 && skippedCount === 0) {
+        setStatus(`${addedCount}件のテクスチャを追加しました`);
+      } else if (addedCount > 0 && skippedCount > 0) {
+        setStatus(`${addedCount}件追加しました（${skippedCount}件は非対応形式または読込エラーでスキップ）`, true);
+      } else {
+        setStatus('対応画像（PNG, JPG, JPEG, WEBP）を読み込めませんでした', true);
+      }
+    }
+
+    dom.textureInput.addEventListener('change', (e) => {
+      const files = e.target.files;
+      handleAddTextureFiles(files);
+      e.target.value = '';
+    });
+
+    function deleteTextureEntry(uid) {
+      const idx = state.textures.findIndex((t) => t.uid === uid);
+      if (idx === -1) return;
+
+      const [removed] = state.textures.splice(idx, 1);
+      if (removed && removed.texture) {
+        removed.texture.dispose();
+      }
+
+      if (state.selectedTextureUid === uid) {
+        const fallback = state.textures[idx] || state.textures[idx - 1] || null;
+        state.selectedTextureUid = fallback ? fallback.uid : null;
+      }
+
+      renderTextureList();
+      updateActionButtons();
+      setStatus(`テクスチャ「${removed.name}」を削除しました`);
+    }
+
+    function renderTextureList() {
+      dom.textureCountBadge.textContent = String(state.textures.length);
+
+      // 既存の項目ノードをクリア（空状態要素は再生成）
+      dom.textureList.innerHTML = '';
+
+      if (state.textures.length === 0) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className =
+          'h-full min-h-[76px] flex flex-col items-center justify-center text-center px-3 py-4 text-slate-500 text-xs';
+        emptyDiv.innerHTML = `
+          <span>画像が読み込まれていません</span>
+          <span class="text-[11px] text-slate-600 mt-0.5">PNG / JPG / JPEG / WEBP を複数追加できます</span>
+        `;
+        dom.textureList.appendChild(emptyDiv);
+        return;
+      }
+
+      state.textures.forEach((texItem, index) => {
+        const isSelected = texItem.uid === state.selectedTextureUid;
+
+        const row = document.createElement('div');
+        row.setAttribute('role', 'button');
+        row.setAttribute('tabindex', '0');
+        row.dataset.texUid = texItem.uid;
+        row.className = isSelected
+          ? 'group flex items-center gap-2.5 p-1.5 rounded-lg bg-cyan-500/20 border-2 border-cyan-400 shadow-sm cursor-pointer transition'
+          : 'group flex items-center gap-2.5 p-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 cursor-pointer transition';
+
+        // サムネイル
+        const thumb = document.createElement('img');
+        thumb.src = texItem.dataUrl;
+        thumb.alt = texItem.name;
+        thumb.className =
+          'w-11 h-11 rounded object-cover bg-slate-800 border border-slate-700 shrink-0';
+
+        // ファイル名・サイズ・選択インジケータ
+        const info = document.createElement('div');
+        info.className = 'flex-1 min-w-0';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'flex items-center gap-1.5';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = isSelected
+          ? 'text-xs font-bold text-cyan-200 truncate'
+          : 'text-xs font-medium text-slate-200 truncate';
+        nameSpan.textContent = texItem.name;
+
+        titleRow.appendChild(nameSpan);
+
+        if (isSelected) {
+          const badge = document.createElement('span');
+          badge.className =
+            'shrink-0 text-[10px] px-1.5 py-0.2 rounded bg-cyan-400 text-slate-950 font-bold';
+          badge.textContent = '選択中';
+          titleRow.appendChild(badge);
+        }
+
+        const metaSpan = document.createElement('div');
+        metaSpan.className = 'text-[11px] text-slate-400 font-mono mt-0.5 truncate';
+        metaSpan.textContent = `${texItem.width} × ${texItem.height} px  #${index + 1}`;
+
+        info.appendChild(titleRow);
+        info.appendChild(metaSpan);
+
+        // 個別削除ボタン
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.title = `「${texItem.name}」を削除`;
+        delBtn.className =
+          'p-1.5 rounded-md text-slate-400 hover:text-rose-300 hover:bg-rose-500/20 active:bg-rose-500/30 transition shrink-0 cursor-pointer';
+        delBtn.innerHTML = `
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        `;
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteTextureEntry(texItem.uid);
+        });
+
+        const selectHandler = () => {
+          state.selectedTextureUid = texItem.uid;
+          renderTextureList();
+          updateActionButtons();
+          setStatus(`テクスチャ「${texItem.name}」を選択しました`);
+        };
+
+        row.addEventListener('click', selectHandler);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectHandler();
+          }
+        });
+
+        row.appendChild(thumb);
+        row.appendChild(info);
+        row.appendChild(delBtn);
+        dom.textureList.appendChild(row);
+      });
+    }
+
+    // =========================================================================
+    // メッシュリスト管理（チェックボックス＆行クリック複数選択・視覚強調）
+    // =========================================================================
+    function toggleMeshSelection(uid, forceValue = null) {
+      const exists = state.meshes.some((m) => m.uid === uid);
+      if (!exists) return;
+
+      const currentlySelected = state.selectedMeshUids.has(uid);
+      const nextSelected = forceValue !== null ? forceValue : !currentlySelected;
+
+      if (nextSelected) {
+        state.selectedMeshUids.add(uid);
+        state.lastClickedMeshUid = uid;
+      } else {
+        state.selectedMeshUids.delete(uid);
+      }
+
+      renderMeshList();
+      rebuildSelectionHighlights();
+      updateActionButtons();
+    }
+
+    function renderMeshList() {
+      dom.meshCountBadge.textContent = String(state.meshes.length);
+      dom.meshSelectedBadge.textContent = `選択: ${state.selectedMeshUids.size}`;
+
+      dom.selectAllMeshesBtn.disabled = state.meshes.length === 0;
+      dom.clearMeshesBtn.disabled = state.selectedMeshUids.size === 0;
+
+      dom.meshList.innerHTML = '';
+
+      if (state.meshes.length === 0) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className =
+          'h-full min-h-[76px] flex flex-col items-center justify-center text-center px-3 py-4 text-slate-500 text-xs';
+        emptyDiv.innerHTML = `
+          <span>GLBモデルを読み込むとメッシュが表示されます</span>
+          <span class="text-[11px] text-slate-600 mt-0.5">チェックボックスまたは行タップで複数選択可能</span>
+        `;
+        dom.meshList.appendChild(emptyDiv);
+        return;
+      }
+
+      state.meshes.forEach((mItem) => {
+        const isSelected = state.selectedMeshUids.has(mItem.uid);
+
+        const row = document.createElement('div');
+        row.dataset.meshUid = mItem.uid;
+        row.className = isSelected
+          ? 'flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-amber-500/20 border-2 border-amber-400 shadow-sm cursor-pointer transition'
+          : 'flex items-center gap-2.5 px-2.5 py-2 rounded-lg bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 cursor-pointer transition';
+
+        // Ctrl/Shift不要で複数選択できるチェックボックス
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = isSelected;
+        checkbox.ariaLabel = `${mItem.displayName} を選択`;
+        checkbox.className =
+          'w-4 h-4 rounded accent-amber-400 bg-slate-800 border-slate-600 cursor-pointer shrink-0';
+
+        checkbox.addEventListener('click', (e) => {
+          e.stopPropagation();
+        });
+        checkbox.addEventListener('change', (e) => {
+          toggleMeshSelection(mItem.uid, e.target.checked);
+        });
+
+        const textCol = document.createElement('div');
+        textCol.className = 'flex-1 min-w-0';
+
+        const nameLine = document.createElement('div');
+        nameLine.className = 'flex items-center gap-1.5';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = isSelected
+          ? 'text-xs font-bold text-amber-200 truncate'
+          : 'text-xs font-medium text-slate-200 truncate';
+        nameSpan.textContent = mItem.displayName;
+        nameLine.appendChild(nameSpan);
+
+        if (isSelected) {
+          const selTag = document.createElement('span');
+          selTag.className =
+            'shrink-0 text-[10px] px-1.5 py-0.2 rounded bg-amber-400 text-slate-950 font-bold';
+          selTag.textContent = '選択中';
+          nameLine.appendChild(selTag);
+        }
+
+        const texInfo = document.createElement('div');
+        texInfo.className = 'text-[11px] text-slate-400 truncate mt-0.5';
+        texInfo.textContent = mItem.appliedTextureName
+          ? `適用中: ${mItem.appliedTextureName}`
+          : '適用テクスチャ: なし / 初期状態';
+
+        textCol.appendChild(nameLine);
+        textCol.appendChild(texInfo);
+
+        // 行クリックでも選択トグル可能（タッチ・iPad対応）
+        row.addEventListener('click', () => {
+          toggleMeshSelection(mItem.uid);
+        });
+
+        row.appendChild(checkbox);
+        row.appendChild(textCol);
+        dom.meshList.appendChild(row);
+      });
+
+      // 直近クリックされたメッシュがあればリスト内で視認しやすくスクロール
+      if (state.lastClickedMeshUid) {
+        const targetRow = dom.meshList.querySelector(`[data-mesh-uid="${state.lastClickedMeshUid}"]`);
+        if (targetRow) {
+          targetRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+    }
+
+    dom.selectAllMeshesBtn.addEventListener('click', () => {
+      state.selectedMeshUids.clear();
+      for (const m of state.meshes) {
+        state.selectedMeshUids.add(m.uid);
+      }
+      renderMeshList();
+      rebuildSelectionHighlights();
+      updateActionButtons();
+      setStatus(`全${state.meshes.length}メッシュを選択しました`);
+    });
+
+    dom.clearMeshesBtn.addEventListener('click', () => {
+      state.selectedMeshUids.clear();
+      renderMeshList();
+      rebuildSelectionHighlights();
+      updateActionButtons();
+      setStatus('メッシュ選択を解除しました');
+    });
+
+    // =========================================================================
+    // テクスチャとメッシュの連携（適用・置換処理）
+    // =========================================================================
+    function getSelectedTexture() {
+      if (!state.selectedTextureUid) return null;
+      return state.textures.find((t) => t.uid === state.selectedTextureUid) || null;
+    }
+
+    function updateActionButtons() {
+      const selectedTex = getSelectedTexture();
+      const selectedMeshCount = state.selectedMeshUids.size;
+
+      dom.activeTextureSummary.textContent = selectedTex
+        ? `テクスチャ: ${selectedTex.name}`
+        : 'テクスチャ: 未選択';
+      dom.activeMeshSummary.textContent = `対象: ${selectedMeshCount}メッシュ`;
+
+      dom.applyTextureBtn.disabled = !(selectedTex && selectedMeshCount > 0);
+      dom.exportGlbBtn.disabled = !state.loadedModelRoot || state.meshes.length === 0;
+    }
+
+    function applyTextureToSelectedMeshes() {
+      const selectedTex = getSelectedTexture();
+      if (!selectedTex) {
+        setStatus('適用するテクスチャをリストから選択してください', true);
+        return;
+      }
+      if (state.selectedMeshUids.size === 0) {
+        setStatus('貼り付け先のメッシュを1つ以上選択してください', true);
+        return;
+      }
+
+      let appliedCount = 0;
+
+      for (const meshItem of state.meshes) {
+        if (!state.selectedMeshUids.has(meshItem.uid)) continue;
+
+        const mesh = meshItem.mesh;
+        const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+
+        materials.forEach((mat, idx) => {
+          if (!mat) {
+            const fallbackMat = new THREE.MeshStandardMaterial({
+              map: selectedTex.texture,
+              roughness: 0.7,
+              metalness: 0.1,
+            });
+            if (Array.isArray(mesh.material)) {
+              mesh.material[idx] = fallbackMat;
+            } else {
+              mesh.material = fallbackMat;
+            }
+            return;
+          }
+
+          // 既存テクスチャがある場合は置き換え（元マテリアル設定・UV・粗さ等は維持）
+          if (mat.map && mat.map !== selectedTex.texture) {
+            mat.map = selectedTex.texture;
+          } else {
+            mat.map = selectedTex.texture;
+          }
+
+          // baseColorが黒(0,0,0)のままだとテクスチャが暗くなるケースを防止
+          if (mat.color && mat.color.r === 0 && mat.color.g === 0 && mat.color.b === 0) {
+            mat.color.setHex(0xffffff);
+          }
+          mat.needsUpdate = true;
+        });
+
+        meshItem.appliedTextureName = selectedTex.name;
+        appliedCount += 1;
+      }
+
+      renderMeshList();
+      rebuildSelectionHighlights();
+      setStatus(`「${selectedTex.name}」を${appliedCount}個のメッシュに適用しました`);
+    }
+
+    dom.applyTextureBtn.addEventListener('click', applyTextureToSelectedMeshes);
+
+    // =========================================================================
+    // 3D ビューポートクリック／タップによるメッシュ選択（回転・拡大縮小・移動を阻害しない）
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+
+    let pointerDownPos = { x: 0, y: 0 };
+    let pointerMovedDistance = 0;
+    let pointerDownCount = 0;
+
+    dom.canvas.addEventListener(
+      'pointerdown',
+      (e) => {
+        pointerDownCount += 1;
+        if (e.isPrimary) {
+          pointerDownPos = { x: e.clientX, y: e.clientY };
+          pointerMovedDistance = 0;
+        }
+      },
+      { passive: true }
+    );
+
+    dom.canvas.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.isPrimary) {
+          const dx = e.clientX - pointerDownPos.x;
+          const dy = e.clientY - pointerDownPos.y;
+          pointerMovedDistance = Math.hypot(dx, dy);
+        }
+      },
+      { passive: true }
+    );
+
+    dom.canvas.addEventListener('pointerup', (e) => {
+      const wasMultiTouch = pointerDownCount > 1;
+      pointerDownCount = Math.max(0, pointerDownCount - 1);
+
+      // ドラッグ操作や2本指操作（パン／ピンチ）はカメラ操作として扱い、クリック選択にしない
+      if (!e.isPrimary || wasMultiTouch || pointerMovedDistance > 6) {
+        return;
+      }
+      if (state.meshes.length === 0) return;
+
+      const rect = dom.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointerNdc, camera);
+      const candidateMeshes = state.meshes.map((m) => m.mesh);
+      const intersects = raycaster.intersectObjects(candidateMeshes, false);
+
+      if (intersects.length > 0) {
+        const hitMesh = intersects[0].object;
+        const matchedItem = state.meshes.find((m) => m.mesh === hitMesh);
+        if (matchedItem) {
+          // 3Dクリック時も選択状態をトグルし、対応するメッシュリスト項目を選択状態にする
+          const willSelect = !state.selectedMeshUids.has(matchedItem.uid);
+          toggleMeshSelection(matchedItem.uid, willSelect);
+          setStatus(
+            willSelect
+              ? `3Dビューで「${matchedItem.displayName}」を選択しました`
+              : `3Dビューで「${matchedItem.displayName}」の選択を解除しました`
+          );
+        }
+      }
+    });
+
+    dom.resetViewBtn.addEventListener('click', () => {
+      if (state.loadedModelRoot) {
+        fitCameraToObject(modelGroup);
+      } else {
+        camera.position.set(2.5, 1.8, 2.5);
+        controls.target.set(0, 0.5, 0);
+        controls.update();
+      }
+      setStatus('視点をリセットしました');
+    });
+
+    // =========================================================================
+    // GLB 出力 (GLTFExporter binary .glb)
+    // =========================================================================
+    const gltfExporter = new GLTFExporter();
+
+    function exportGlbModel() {
+      if (!state.loadedModelRoot) {
+        setStatus('出力するGLBモデルが読み込まれていません', true);
+        return;
+      }
+
+      setLoading(true, 'GLBファイルを生成中...');
+      setStatus('テクスチャを埋め込んだGLBを出力中...');
+
+      // ハイライト用オブジェクトを除外した状態でエクスポート
+      clearHighlights();
+      modelGroup.updateWorldMatrix(true, true);
+
+      // 出力時にテクスチャ画像データが確実に埋め込まれるよう設定
+      const options = {
+        binary: true,
+        onlyVisible: false,
+        embedImages: true,
+      };
+
+      gltfExporter.parse(
+        state.loadedModelRoot,
+        (result) => {
+          rebuildSelectionHighlights();
+          setLoading(false);
+
+          if (!(result instanceof ArrayBuffer)) {
+            setStatus('バイナリGLBの生成に失敗しました', true);
+            return;
+          }
+
+          const blob = new Blob([result], { type: 'model/gltf-binary' });
+          const url = URL.createObjectURL(blob);
+          const baseName = state.loadedFileName.replace(/\.glb$/i, '') || 'model';
+          const outName = `${baseName}_textured.glb`;
+
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = outName;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+          setStatus(`「${outName}」を出力しました（再読込時もテクスチャが保持されます）`);
+        },
+        (error) => {
+          console.error('GLTFExporter error:', error);
+          rebuildSelectionHighlights();
+          setLoading(false);
+          setStatus('GLB出力中にエラーが発生しました', true);
+        },
+        options
+      );
+    }
+
+    dom.exportGlbBtn.addEventListener('click', exportGlbModel);
+
+    // =========================================================================
+    // メインアニメーションループ
+    // =========================================================================
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    renderTextureList();
+    renderMeshList();
+    updateActionButtons();
+    animate();
+  </script>
 </body>
 </html>
